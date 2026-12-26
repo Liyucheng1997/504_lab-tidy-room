@@ -4,6 +4,10 @@
 
 ## 玩
 
+在线玩：https://liyucheng1997.github.io/504_lab-tidy-room/ （需要电脑和鼠标）
+
+本地运行：
+
 ```powershell
 npm install
 npm run dev
