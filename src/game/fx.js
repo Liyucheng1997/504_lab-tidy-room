@@ -1,0 +1,21 @@
+import * as THREE from 'three';
+import { V, TAU, col } from '../core/util.js';
+import { softDot, canvasTex } from '../core/textures.js';
+/** 粒子、爱心、抛洒物、飞入垃圾袋的动画 */
+export class FX {
+  constructor(scene, w) {
+    this.s = scene; this.w = w; const n = (this.n = 420); this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 3); this.l = new Float32Array(n); this.v = Array.from({ length: n }, () => V()); this.i = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('c', new THREE.BufferAttribute(this.c, 3)); g.setAttribute('l', new THREE.BufferAttribute(this.l, 1));
+    this.m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: softDot() } }, vertexShader: 'attribute float l;attribute vec3 c;varying float a;varying vec3 vc;void main(){a=l;vc=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(70.*(1.3-l)/max(.25,-m.z),1.,140.)*step(.001,l);gl_Position=projectionMatrix*m;}', fragmentShader: 'uniform sampler2D t;varying float a;varying vec3 vc;void main(){gl_FragColor=vec4(vc,texture2D(t,gl_PointCoord).a*a*.85);}' })); this.m.frustumCulled = false; this.m.userData.fx = true; scene.add(this.m); this.tw = []; this.sp = []; this.ph = [];
+  }
+  puff(p, c = '#fff', n = 12, sp = 0.7) { const q = col(c); for (let k = 0; k < n; k++) { const i = this.i++ % this.n; this.p.set([p.x, p.y + 0.05, p.z], i * 3); this.c.set([q.r, q.g, q.b], i * 3); this.l[i] = 0.7 + Math.random() * 0.3; this.v[i].set(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).multiplyScalar(sp * 2); } }
+  hearts(p, h = 0.3) { const t = canvasTex(64, 64, (g) => { g.fillStyle = '#ff4d6d'; g.beginPath(); g.moveTo(32, 56); g.bezierCurveTo(-6, 28, 8, 4, 32, 20); g.bezierCurveTo(56, 4, 70, 28, 32, 56); g.fill(); }, 'heart'); for (let k = 0; k < 6; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.position.set(p.x + (Math.random() - 0.5) * 0.25, p.y + h, p.z + (Math.random() - 0.5) * 0.25); s.scale.setScalar(0.05); s.userData.fx = true; this.s.add(s); this.sp.push({ s, l: 1.4 + Math.random() * 0.6, t: Math.random() * 9 }); } }
+  /** 抛物线补间：f(k) 每帧回调 */
+  tween(d, f, done) { this.tw.push({ t: 0, d, f, done }); }
+  toss(m, p, { life = 5, squeak = false } = {}) { m.position.copy(p); m.position.y += 0.2; this.s.add(m); const a = Math.random() * TAU, s = 0.6 + Math.random() * 1.3; this.ph.push({ m, v: V(Math.cos(a) * s, 2.2 + Math.random() * 1.8, Math.sin(a) * s), w: V(Math.random() * 8 - 4, Math.random() * 8 - 4, 0), l: life + Math.random(), squeak }); }
+  update(dt, t, audio) {
+    let any = false; for (let i = 0; i < this.n; i++) if (this.l[i] > 0) { any = true; this.l[i] = Math.max(0, this.l[i] - dt * 1.5); const v = this.v[i]; v.multiplyScalar(Math.exp(-2.2 * dt)); this.p[i * 3] += v.x * dt; this.p[i * 3 + 1] += v.y * dt; this.p[i * 3 + 2] += v.z * dt; } if (any || this.had) for (const k of ['position', 'c', 'l']) this.m.geometry.attributes[k].needsUpdate = true; this.had = any;
+    this.sp = this.sp.filter((q) => { q.l -= dt; q.s.position.y += dt * 0.28; q.s.position.x += Math.sin(t * 4 + q.t) * dt * 0.08; q.s.material.opacity = Math.min(1, q.l); if (q.l <= 0) this.s.remove(q.s); return q.l > 0; });
+    const tw = this.tw; this.tw = []; for (const q of tw) { q.t += dt; const k = Math.min(1, q.t / q.d); q.f(k); if (k >= 1) q.done && q.done(); else this.tw.push(q); }
+    this.ph = this.ph.filter((q) => { q.l -= dt; q.v.y -= 9.8 * dt; q.m.position.addScaledVector(q.v, dt); q.m.rotation.x += q.w.x * dt; q.m.rotation.y += q.w.y * dt; const s = this.w.size; for (const [a, m] of [['x', s.w / 2 - 0.08], ['z', s.d / 2 - 0.08]]) if (Math.abs(q.m.position[a]) > m) { q.m.position[a] = Math.sign(q.m.position[a]) * m; q.v[a] *= -0.5; } if (q.m.position.y < 0.01) { q.m.position.y = 0.01; if (q.v.y < -0.8 && q.squeak && Math.random() < 0.3) audio.play('squeak'); q.v.y *= -0.42; q.v.x *= 0.7; q.v.z *= 0.7; q.w.multiplyScalar(0.5); if (Math.abs(q.v.y) < 0.3) { q.m.rotation.x *= 0.8; q.m.rotation.z *= 0.8; } } if (q.l < 0.4) q.m.scale.setScalar(Math.max(0.01, q.l / 0.4)); if (q.l <= 0) this.s.remove(q.m); return q.l > 0; });
+  }
+}

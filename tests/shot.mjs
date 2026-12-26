@@ -1,0 +1,6 @@
+// 用法: node tests/shot.mjs <关卡> <输出前缀> "x,y,z,tx,ty,tz[,fov]" ...
+import puppeteer from 'puppeteer-core';
+const [lv, out, ...views] = process.argv.slice(2);
+const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1280, height: 760 } });
+const p = await b.newPage(); p.on('pageerror', async (e) => { console.log('[页面报错]', (e.stack || e.message).slice(0, 700)); if (!p.evaluating) { await b.close(); process.exit(1); } }); p.on('console', (m) => { if (['error', 'warn'].includes(m.type())) console.log('[' + m.type() + ']', m.text().slice(0, 900)); }); p.on('pageerror', (e) => console.log('[pageerror]', e.stack || e.message));
+try { await p.goto(`http://localhost:5504/lab.html?lv=${lv}`); await p.waitForFunction('window.ready', { timeout: 45000 }); const i = await p.evaluate('info()'); console.log(JSON.stringify(process.env.V ? i : { T: i.T, tris: i.tris, tm: i.tm, prog: i.prog, compile: i.compile })); let n = 0; for (const v of views) { await p.evaluate(`shot(${v})`); await p.screenshot({ path: `${out}${n++}.jpg`, type: 'jpeg', quality: 88 }); } } catch (e) { console.log(e.message); } await b.close();
